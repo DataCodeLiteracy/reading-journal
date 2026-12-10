@@ -1,4 +1,4 @@
-import { arrayUnion } from "firebase/firestore"
+import { arrayRemove, arrayUnion } from "firebase/firestore"
 import { ApiClient } from "@/lib/apiClient"
 import type { Book } from "@/types/book"
 import type { CanonicalBook } from "@/types/canonicalBook"
@@ -262,6 +262,25 @@ export class CanonicalBookService {
     const updated = await this.getById(canonicalId)
     if (!updated) throw new Error("공유 도서를 불러오지 못했습니다.")
     return updated
+  }
+
+  /** 내 서재에서 책을 삭제할 때 전체 판본 문서는 유지하고 user_ids에서만 제거 */
+  static async unlinkUser(
+    canonicalId: string,
+    userId: string,
+  ): Promise<void> {
+    const existing = await this.getById(canonicalId)
+    if (!existing) return
+    if (!existing.user_ids.includes(userId)) return
+
+    const nextCount = Math.max(
+      0,
+      existing.user_ids.filter((id) => id !== userId).length,
+    )
+    await ApiClient.updateDocument(COLLECTION, canonicalId, {
+      user_ids: arrayRemove(userId),
+      registrantCount: nextCount,
+    })
   }
 
   static async updateTocOutline(

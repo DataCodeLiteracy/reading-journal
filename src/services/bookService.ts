@@ -406,6 +406,24 @@ export class BookService {
       )
 
       await ApiClient.deleteDocument("books", bookId)
+
+      // 전체 탐색용 canonicalBooks 문서는 유지하고, 내 user_id만 연결 해제
+      try {
+        const { CanonicalBookService } = await import("./canonicalBookService")
+        const canonicalId =
+          book.canonicalBookId ??
+          (
+            await CanonicalBookService.findPrimaryByEdition(
+              book.title,
+              book.publisher,
+            )
+          )?.id
+        if (canonicalId && book.user_id) {
+          await CanonicalBookService.unlinkUser(canonicalId, book.user_id)
+        }
+      } catch (unlinkError) {
+        console.warn("Failed to unlink user from canonical book:", unlinkError)
+      }
     } catch (error) {
       throw error
     }

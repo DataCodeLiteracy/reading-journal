@@ -155,10 +155,6 @@ export async function checkBookRegistration(
   )
   if (!existing) return { status: "new_edition" }
 
-  if (existing.user_ids.includes(userId)) {
-    return { status: "own_duplicate" }
-  }
-
   if (options?.autoLinkEdition) {
     return { status: "link_edition", canonicalId: existing.id }
   }
