@@ -1,8 +1,9 @@
 "use client"
 
 import { FormEvent, useEffect, useState } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Trash2, Users } from "lucide-react"
+import { ArrowLeft, CalendarDays, Trash2, Users } from "lucide-react"
 import ConfirmModal from "@/components/ConfirmModal"
 import { useAuth } from "@/contexts/AuthContext"
 import { queryKeys } from "@/lib/queryKeys"
@@ -10,6 +11,7 @@ import { GuardianChildService } from "@/services/guardianChildService"
 import type { GuardianChildLink } from "@/types/guardian"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { canLinkChildren } from "@/utils/koreanAge"
+import { navigateBackSmart, withReturnQuery } from "@/utils/navigateBack"
 
 export default function ChildrenPage() {
   const router = useRouter()
@@ -87,17 +89,31 @@ export default function ChildrenPage() {
         <header className="mb-6">
           <button
             type="button"
-            onClick={() => router.push("/mypage")}
+            onClick={() => navigateBackSmart(router, "/mypage")}
             className="mb-3 inline-flex items-center gap-1 text-sm text-theme-secondary"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden />
-            마이페이지
+            뒤로
           </button>
-          <h1 className="text-2xl font-bold text-theme-primary">자녀 연결</h1>
-          <p className="mt-1 text-sm text-theme-secondary">
-            자녀 계정은 마이페이지 → 프로필에서 「보호자 연결 코드」를 발급·확인할 수
-            있습니다. 그 코드를 아래에 입력하면 바로 연결됩니다.
-          </p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="text-2xl font-bold text-theme-primary">자녀 연결</h1>
+              <p className="mt-1 text-sm text-theme-secondary">
+                자녀 계정은 마이페이지 → 프로필에서 「보호자 연결 코드」를 발급·확인할 수
+                있습니다. 그 코드를 아래에 입력하면 바로 연결됩니다.
+              </p>
+            </div>
+            <Link
+              href={withReturnQuery(
+                "/mypage/children/read-aloud",
+                "/mypage/children",
+              )}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-theme-tertiary bg-theme-primary px-3 py-2 text-xs font-semibold text-theme-secondary transition-colors hover:border-accent-theme/40 hover:text-accent-theme"
+            >
+              <CalendarDays className="h-3.5 w-3.5" aria-hidden />
+              월별 읽어주기
+            </Link>
+          </div>
         </header>
 
         {error && (

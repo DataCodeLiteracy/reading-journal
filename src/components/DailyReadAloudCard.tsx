@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { BookOpenCheck, Check } from "lucide-react"
+import { BookOpenCheck, CalendarDays, Check, Settings2 } from "lucide-react"
 import { useQuery } from "@tanstack/react-query"
 import { useAuth } from "@/contexts/AuthContext"
 import { useData } from "@/contexts/DataContext"
@@ -9,6 +9,7 @@ import { queryKeys } from "@/lib/queryKeys"
 import { GuardianChildService } from "@/services/guardianChildService"
 import { DAILY_READ_ALOUD_GOAL_SECONDS } from "@/types/guardian"
 import { canLinkChildren } from "@/utils/koreanAge"
+import { withReturnQuery } from "@/utils/navigateBack"
 import { getKoreaDate } from "@/utils/timeUtils"
 
 function formatGoalClock(totalSeconds: number): string {
@@ -70,6 +71,7 @@ export default function DailyReadAloudCard() {
 
   const doneCount = childRows.filter((row) => row.done).length
   const allDone = doneCount === childRows.length
+  const returnTo = "/"
 
   return (
     <section
@@ -98,12 +100,24 @@ export default function DailyReadAloudCard() {
             </p>
           </div>
         </div>
-        <Link
-          href="/mypage/children"
-          className="shrink-0 text-xs font-semibold text-accent-theme hover:underline"
-        >
-          자녀 관리
-        </Link>
+        <div className="flex shrink-0 items-center gap-1">
+          <Link
+            href={withReturnQuery("/mypage/children/read-aloud", returnTo)}
+            className="inline-flex items-center justify-center rounded-lg border border-emerald-600/25 bg-emerald-500/15 p-2 text-emerald-800 shadow-sm transition-colors hover:bg-emerald-500/25 dark:border-emerald-400/30 dark:bg-emerald-400/15 dark:text-emerald-300 dark:hover:bg-emerald-400/25"
+            aria-label="월별 읽어주기 현황"
+            title="월별 읽어주기"
+          >
+            <CalendarDays className="h-4 w-4" strokeWidth={2.25} aria-hidden />
+          </Link>
+          <Link
+            href={withReturnQuery("/mypage/children", returnTo)}
+            className="inline-flex items-center justify-center rounded-lg p-2 text-theme-secondary transition-colors hover:bg-theme-secondary/80 hover:text-theme-primary"
+            aria-label="자녀 관리"
+            title="자녀 관리"
+          >
+            <Settings2 className="h-4 w-4" aria-hidden />
+          </Link>
+        </div>
       </div>
 
       <ul className="space-y-3">

@@ -146,6 +146,33 @@ export class BookService {
     await ApiClient.updateDocument("books", bookId, updateData)
   }
 
+  /**
+   * 읽고 싶은 책이거나 시작 플래그만 어긋난 경우 «읽는 중»으로 맞춥니다.
+   * 타이머 시작·세션 저장 시 호출. 이미 reading/completed면 변경하지 않습니다.
+   */
+  static async ensureReadingInProgress(
+    bookId: string,
+  ): Promise<Pick<Book, "status" | "hasStartedReading"> | null> {
+    const book = await ApiClient.getDocument<Book>("books", bookId)
+    if (!book) return null
+    if (book.status === "reading" && book.hasStartedReading) return null
+    if (book.status === "completed") return null
+
+    const shouldPromote =
+      book.status === "want-to-read" || !book.hasStartedReading
+    if (!shouldPromote) return null
+
+    const updateData: Record<string, unknown> = {
+      status: "reading",
+      hasStartedReading: true,
+    }
+    if (!book.last_read_at) {
+      updateData.last_read_at = new Date()
+    }
+    await ApiClient.updateDocument("books", bookId, updateData)
+    return { status: "reading", hasStartedReading: true }
+  }
+
   /** 보류 해제 — 읽는 중으로 되돌리고 최근 읽은 순 정렬에 반영 */
   static async resumeFromHold(bookId: string): Promise<void> {
     await ApiClient.updateDocument("books", bookId, {

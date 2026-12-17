@@ -320,7 +320,11 @@ export default function MyPage() {
 
           {showChildrenLink && (
             <button
-              onClick={() => router.push("/mypage/children")}
+              onClick={() =>
+                router.push(
+                  `/mypage/children?return=${encodeURIComponent("/mypage")}`,
+                )
+              }
               className='bg-theme-secondary rounded-lg p-4 shadow-sm border-card hover:shadow-md transition-shadow text-left'
             >
               <div className='flex items-center gap-3'>

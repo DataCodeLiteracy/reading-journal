@@ -1,6 +1,25 @@
 import { ApiClient } from "@/lib/apiClient"
 import { ReadingGroupService } from "@/services/readingGroupService"
+import type { Book } from "@/types/book"
 import type { ReadingSession } from "@/types/user"
+
+/** 세션 저장 시 last_read_at + 읽고 싶은 책이면 읽는 중으로 승격 */
+async function touchBookAfterSession(
+  bookId: string,
+  lastReadAt: Date,
+): Promise<void> {
+  const book = await ApiClient.getDocument<Book>("books", bookId)
+  const patch: Record<string, unknown> = { last_read_at: lastReadAt }
+  if (
+    book &&
+    book.status !== "completed" &&
+    (book.status === "want-to-read" || !book.hasStartedReading)
+  ) {
+    patch.status = "reading"
+    patch.hasStartedReading = true
+  }
+  await ApiClient.updateDocument("books", bookId, patch)
+}
 export class ReadingSessionService {
   private static warnAttributionSync(sessionId: string, error: unknown) {
     console.warn(
@@ -80,11 +99,9 @@ export class ReadingSessionService {
       const t = sessionData.endTime
         ? new Date(sessionData.endTime)
         : new Date()
-      await ApiClient.updateDocument("books", sessionData.bookId, {
-        last_read_at: t,
-      } as Record<string, unknown>)
+      await touchBookAfterSession(sessionData.bookId, t)
     } catch (e) {
-      console.warn("ReadingSessionService: last_read_at 갱신 실패", e)
+      console.warn("ReadingSessionService: 책 최근읽음/상태 갱신 실패", e)
     }
     if (sessionData.source === "timer") {
       try {
@@ -225,11 +242,9 @@ export class ReadingSessionService {
         const end = full.endTime
         const t = end ? new Date(end) : new Date()
         try {
-          await ApiClient.updateDocument("books", full.bookId, {
-            last_read_at: t,
-          } as Record<string, unknown>)
+          await touchBookAfterSession(full.bookId, t)
         } catch (e) {
-          console.warn("ReadingSessionService: last_read_at 갱신 실패", e)
+          console.warn("ReadingSessionService: 책 최근읽음/상태 갱신 실패", e)
         }
       }
       if (full) {

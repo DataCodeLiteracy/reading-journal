@@ -9,6 +9,26 @@ function linkId(guardianUserId: string, childUserId: string) {
   return `${guardianUserId}__${childUserId}`
 }
 
+export type MonthlyReadAloudDayDetail = {
+  date: string
+  totalSeconds: number
+  byGuardian: Array<{
+    userId: string
+    displayName: string
+    seconds: number
+  }>
+  byBook: Array<{
+    bookId: string
+    title: string
+    seconds: number
+    byGuardian: Array<{
+      userId: string
+      displayName: string
+      seconds: number
+    }>
+  }>
+}
+
 export class GuardianChildService {
   static async listChildren(guardianUserId: string): Promise<GuardianChildLink[]> {
     return ApiClient.queryDocuments<GuardianChildLink>(
@@ -221,5 +241,56 @@ export class GuardianChildService {
     session: Pick<ReadingSession, "reading_mode">,
   ): boolean {
     return session.reading_mode === "read_aloud"
+  }
+
+  /** 내 자녀 기준 월별 읽어주기(연결된 모든 보호자 포함) */
+  static async fetchMonthlyReadAloud(yearMonth: string): Promise<{
+    yearMonth: string
+    children: Array<{
+      childUserId: string
+      childDisplayName: string
+      guardians: Array<{ userId: string; displayName: string; isMe: boolean }>
+      monthTotalSeconds: number
+      monthByGuardian: Array<{
+        userId: string
+        displayName: string
+        seconds: number
+      }>
+      days: MonthlyReadAloudDayDetail[]
+    }>
+  }> {
+    const idToken = await getClientIdToken()
+    const response = await fetch("/api/guardian/monthly-read-aloud", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ idToken, yearMonth }),
+    })
+    const result = (await response.json()) as {
+      error?: string
+      yearMonth?: string
+      children?: unknown
+    }
+    if (!response.ok) {
+      throw new ApiError(
+        result.error ?? "월별 읽어주기 현황을 불러오지 못했습니다.",
+        "MONTHLY_READ_ALOUD_ERROR",
+        response.status,
+      )
+    }
+    return {
+      yearMonth: result.yearMonth ?? yearMonth,
+      children: (result.children ?? []) as Array<{
+        childUserId: string
+        childDisplayName: string
+        guardians: Array<{ userId: string; displayName: string; isMe: boolean }>
+        monthTotalSeconds: number
+        monthByGuardian: Array<{
+          userId: string
+          displayName: string
+          seconds: number
+        }>
+        days: MonthlyReadAloudDayDetail[]
+      }>,
+    }
   }
 }

@@ -447,21 +447,25 @@ export default function BookDetailPageClient({
       setCurrentTime(now)
       setIsTimerRunning(true)
 
-      if (book && !book.hasStartedReading) {
+      // 읽고 싶은 책(또는 시작 플래그 불일치)이면 타이머 시작과 함께 읽는 중으로
+      if (
+        book &&
+        book.status !== "completed" &&
+        (book.status === "want-to-read" || !book.hasStartedReading)
+      ) {
         try {
-          await BookService.updateBookStatus(
+          const promoted = await BookService.ensureReadingInProgress(
             resolvedParams?.id || "",
-            "reading",
-            resolvedParams?.user_id || ""
           )
-
-          const updatedBook = {
-            ...book,
-            status: "reading" as const,
-            hasStartedReading: true,
+          if (promoted) {
+            const updatedBook = {
+              ...book,
+              status: "reading" as const,
+              hasStartedReading: true,
+            }
+            setBook(updatedBook)
+            updateBook(resolvedParams?.id || "", updatedBook)
           }
-          setBook(updatedBook)
-          updateBook(resolvedParams?.id || "", updatedBook)
         } catch {
           setError("책 상태를 업데이트하는 중 오류가 발생했습니다.")
         }
@@ -721,6 +725,21 @@ export default function BookDetailPageClient({
             id: sessionId,
           } as ReadingSession
           await addReadingSession(sessionWithId)
+
+          // 세션 저장 시 서비스가 want-to-read → reading 승격함 — UI·컨텍스트 동기화
+          if (
+            book.status === "want-to-read" ||
+            !book.hasStartedReading
+          ) {
+            const updatedBook = {
+              ...book,
+              status: "reading" as const,
+              hasStartedReading: true,
+              last_read_at: endTime,
+            }
+            setBook(updatedBook)
+            updateBook(resolvedParams?.id || "", updatedBook)
+          }
 
           // 통계 업데이트는 addReadingSession에서 자동으로 처리됨
         } catch (error) {
@@ -1169,6 +1188,23 @@ export default function BookDetailPageClient({
 
       const sessionWithId = { ...data, id: sessionId } as ReadingSession
       await addReadingSession(sessionWithId)
+
+      if (
+        book &&
+        book.status !== "completed" &&
+        (book.status === "want-to-read" || !book.hasStartedReading)
+      ) {
+        const end = data.endTime ? new Date(data.endTime) : new Date()
+        const updatedBook = {
+          ...book,
+          status: "reading" as const,
+          hasStartedReading: true,
+          last_read_at: end,
+        }
+        setBook(updatedBook)
+        updateBook(resolvedParams?.id || "", updatedBook)
+      }
+
       await updateStatistics()
     } catch (err) {
       if (err instanceof ApiError) {

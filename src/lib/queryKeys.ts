@@ -188,5 +188,9 @@ export const queryKeys = {
   guardian: {
     children: (uid: string | null | undefined) =>
       ["guardian", "children", uid] as const,
+    monthlyReadAloud: (
+      uid: string | null | undefined,
+      yearMonth: string,
+    ) => ["guardian", "monthlyReadAloud", uid, yearMonth] as const,
   },
 } as const
