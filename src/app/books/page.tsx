@@ -1,6 +1,13 @@
 "use client"
 
-import { useState, useEffect, useMemo, useRef, Suspense } from "react"
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  Suspense,
+} from "react"
 import Image from "next/image"
 import type { DocumentData, QueryDocumentSnapshot } from "firebase/firestore"
 import { useQuery, useQueries, useQueryClient } from "@tanstack/react-query"
@@ -55,8 +62,17 @@ import {
   truncateLibraryCardCategory,
 } from "@/utils/bookLibraryCardMeta"
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock"
+import {
+  INITIAL_LIBRARY_LIST_PAGES,
+  buildLibraryListPath,
+  loadLibraryListViewState,
+  parseLibraryListPage,
+  parseLibraryListTab,
+  saveLibraryListViewState,
+  type LibraryListTab,
+} from "@/utils/libraryListViewState"
 
-type LibraryTab = "reading" | "want-to-read" | "completed" | "on-hold"
+type LibraryTab = LibraryListTab
 
 const LIBRARY_TABS: { key: LibraryTab; label: string }[] = [
   { key: "reading", label: "읽는 중" },
@@ -66,6 +82,8 @@ const LIBRARY_TABS: { key: LibraryTab; label: string }[] = [
 ]
 
 const LIBRARY_TAB_PRIORITY: LibraryTab[] = LIBRARY_TABS.map((t) => t.key)
+
+const INITIAL_TAB_PAGES = INITIAL_LIBRARY_LIST_PAGES
 
 const SEARCH_DEBOUNCE_MS = 250
 
@@ -108,6 +126,7 @@ function BooksPageContent() {
     allReadingSessions,
     addBook,
     removeBook,
+    userDataInitialized,
   } = useData()
 
   const userBookDuplicateKeys = useMemo(
@@ -117,7 +136,9 @@ function BooksPageContent() {
 
   const [error, setError] = useState<string | null>(null)
 
-  const [activeTab, setActiveTab] = useState<LibraryTab>("reading")
+  const urlTab = parseLibraryListTab(searchParams.get("tab"))
+  const urlPage = parseLibraryListPage(searchParams.get("page"))
+  const [activeTab, setActiveTab] = useState<LibraryTab>(urlTab ?? "reading")
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("")
   const userPickedTabDuringSearchRef = useRef(false)
   const lastDebouncedSearchRef = useRef("")
@@ -132,7 +153,15 @@ function BooksPageContent() {
   >("recently_read")
 
   const [searchQuery, setSearchQuery] = useState("")
-  const [currentPage, setCurrentPage] = useState(1)
+  const [pageByTab, setPageByTab] = useState<Record<LibraryTab, number>>(() => {
+    const pages = { ...INITIAL_TAB_PAGES }
+    if (urlTab && urlPage) pages[urlTab] = urlPage
+    return pages
+  })
+  const skipFilterPageResetRef = useRef(true)
+  const restoredLibraryViewRef = useRef(false)
+  const lastUrlTabRef = useRef<LibraryTab | null>(urlTab)
+  const [libraryViewReady, setLibraryViewReady] = useState(false)
 
   // 필터
   const [levelFilter, setLevelFilter] = useState<BookLevel | "">("")
@@ -161,6 +190,63 @@ function BooksPageContent() {
   const libraryCounts = useMemo(() => deriveLibraryCounts(allBooks), [allBooks])
 
   const PAGE_SIZE = 10
+  const currentPage = pageByTab[activeTab]
+
+  const setCurrentPage = (page: number) => {
+    setPageByTab((prev) =>
+      prev[activeTab] === page ? prev : { ...prev, [activeTab]: page },
+    )
+  }
+
+  const resetAllTabPages = () => {
+    setPageByTab(INITIAL_TAB_PAGES)
+  }
+
+  useLayoutEffect(() => {
+    if (restoredLibraryViewRef.current) return
+    restoredLibraryViewRef.current = true
+    const saved = loadLibraryListViewState()
+    if (saved) {
+      setPageByTab(() => {
+        const next = { ...saved.pages }
+        if (urlTab && urlPage) next[urlTab] = urlPage
+        else if (urlTab && !urlPage) next[urlTab] = 1
+        return next
+      })
+
+      if (!urlTab) {
+        setActiveTab(saved.tab)
+        setSortOrder(getDefaultSortForTab(saved.tab))
+      }
+    }
+    setLibraryViewReady(true)
+  }, [urlTab, urlPage])
+
+  useEffect(() => {
+    if (!libraryViewReady) return
+    saveLibraryListViewState({ tab: activeTab, pages: pageByTab })
+  }, [activeTab, pageByTab, libraryViewReady])
+
+  useEffect(() => {
+    if (!libraryViewReady) return
+    const nextPath = buildLibraryListPath({
+      tab: activeTab,
+      page: currentPage,
+      searchParams,
+    })
+    const currentPath = searchParams.toString()
+      ? `${pathname}?${searchParams.toString()}`
+      : pathname
+    if (nextPath === currentPath) return
+    router.replace(nextPath, { scroll: false })
+  }, [
+    activeTab,
+    currentPage,
+    pathname,
+    router,
+    searchParams,
+    libraryViewReady,
+  ])
 
   const titlePrefix = useMemo(() => {
     const t = searchQuery.trim()
@@ -448,35 +534,44 @@ function BooksPageContent() {
   )
 
   useEffect(() => {
-    setCurrentPage(1)
-  }, [
-    activeTab,
-    sortOrder,
-    levelFilter,
-    categoryFilter,
-    toReadThisYearFilter,
-    titlePrefix,
-  ])
+    if (skipFilterPageResetRef.current) {
+      skipFilterPageResetRef.current = false
+      return
+    }
+    resetAllTabPages()
+  }, [levelFilter, categoryFilter, toReadThisYearFilter, titlePrefix])
+
+  const listCountReady =
+    userDataInitialized &&
+    (!hasServerListFilters ||
+      isLocalSearchMode ||
+      tabCountQuery.isFetched)
 
   useEffect(() => {
+    if (!listCountReady) return
     if (currentPage > totalPages) {
       setCurrentPage(totalPages)
     }
-  }, [currentPage, totalPages])
+  }, [currentPage, totalPages, listCountReady])
 
   const getTotalBooks = () => libraryCounts.total
 
-  // URL ?tab= 에서 탭 복원 (전체 보기 등에서 진입 시)
+  // URL이 바뀔 때만 탭·페이지를 맞춘다. 탭 클릭 직후처럼 URL이 아직 이전 값이면
+  // 상태를 URL로 되돌리지 않는다.
   useEffect(() => {
-    const tab = searchParams.get("tab")
-    if (
-      tab === "reading" ||
-      tab === "completed" ||
-      tab === "want-to-read" ||
-      tab === "on-hold"
-    ) {
+    const tab = parseLibraryListTab(searchParams.get("tab"))
+    const page = parseLibraryListPage(searchParams.get("page"))
+    if (tab && lastUrlTabRef.current !== tab) {
+      lastUrlTabRef.current = tab
       setActiveTab(tab)
       setSortOrder(getDefaultSortForTab(tab))
+    } else if (tab) {
+      lastUrlTabRef.current = tab
+    }
+    if (tab && page) {
+      setPageByTab((prev) =>
+        prev[tab] === page ? prev : { ...prev, [tab]: page },
+      )
     }
   }, [searchParams])
 
@@ -518,19 +613,41 @@ function BooksPageContent() {
   ])
 
   const handleTabChange = (tab: LibraryTab) => {
+    if (tab === activeTab) return
     if (isSearching) {
       userPickedTabDuringSearchRef.current = true
     }
     setActiveTab(tab)
     setSortOrder(getDefaultSortForTab(tab))
+    router.replace(
+      buildLibraryListPath({
+        tab,
+        page: pageByTab[tab],
+        searchParams,
+      }),
+      { scroll: false },
+    )
   }
 
-  const libraryReturnPath = useMemo(() => {
-    const q = searchParams.toString()
-    return q ? `${pathname}?${q}` : pathname
-  }, [pathname, searchParams])
+  const handleSortChange = (
+    next: "recently_added" | "recently_updated" | "recently_read",
+  ) => {
+    setSortOrder(next)
+    setCurrentPage(1)
+  }
+
+  const libraryReturnPath = useMemo(
+    () =>
+      buildLibraryListPath({
+        tab: activeTab,
+        page: currentPage,
+        searchParams,
+      }),
+    [activeTab, currentPage, searchParams],
+  )
 
   const handleBookClick = (bookId: string) => {
+    saveLibraryListViewState({ tab: activeTab, pages: pageByTab })
     setIsNavigating(true)
     const detailPath = `/book/${bookId}/${userUid || "1"}`
     router.push(withReturnQuery(detailPath, libraryReturnPath))
@@ -550,12 +667,15 @@ function BooksPageContent() {
       if (newBook.status === "want-to-read") {
         setActiveTab("want-to-read")
         setSortOrder(getDefaultSortForTab("want-to-read"))
+        setPageByTab((prev) => ({ ...prev, "want-to-read": 1 }))
       } else if (newBook.status === "reading") {
         setActiveTab("reading")
         setSortOrder(getDefaultSortForTab("reading"))
+        setPageByTab((prev) => ({ ...prev, reading: 1 }))
       } else if (newBook.status === "completed") {
         setActiveTab("completed")
         setSortOrder(getDefaultSortForTab("completed"))
+        setPageByTab((prev) => ({ ...prev, completed: 1 }))
       }
 
       addBook(createdBook)
@@ -799,7 +919,7 @@ function BooksPageContent() {
           <label className='block text-xs text-theme-tertiary mb-1'>정렬</label>
           <Select
             value={sortOrder}
-            onChangeAction={setSortOrder}
+            onChangeAction={handleSortChange}
             options={librarySortOptions}
             variant='toolbar'
             aria-label='정렬'

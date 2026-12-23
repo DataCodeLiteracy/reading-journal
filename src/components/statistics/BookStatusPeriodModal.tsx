@@ -10,6 +10,7 @@ import type { ComponentType } from "react"
 import FormModalFrame from "@/components/FormModalFrame"
 import BookMetricPeriodExplorer from "@/components/statistics/BookMetricPeriodExplorer"
 import type { ReadingSession } from "@/types/user"
+import type { Reread } from "@/types/reread"
 import type { Book } from "@/types/book"
 import {
   BOOK_STAT_MODAL_CONFIG,
@@ -32,6 +33,7 @@ type Props = {
   metric: BookStatModalMetricKey
   books: Book[]
   readingSessions?: ReadingSession[]
+  rereads?: Reread[]
 }
 
 export default function BookStatusPeriodModal({
@@ -40,6 +42,7 @@ export default function BookStatusPeriodModal({
   metric,
   books,
   readingSessions = [],
+  rereads = [],
 }: Props) {
   const config = BOOK_STAT_MODAL_CONFIG[metric]
   const Icon = METRIC_ICONS[metric]
@@ -60,6 +63,7 @@ export default function BookStatusPeriodModal({
       <BookMetricPeriodExplorer
         books={books}
         readingSessions={readingSessions}
+        rereads={rereads}
         fixedMetric={config.periodMetric}
         statModalKey={metric}
         defaultPeriodType={config.defaultPeriodType}

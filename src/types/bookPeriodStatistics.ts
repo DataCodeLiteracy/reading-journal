@@ -1,4 +1,5 @@
 import type { Book } from "@/types/book"
+import type { CompletionEvent } from "@/utils/completionEvents"
 
 export type BookPeriodType = "week" | "month" | "quarter" | "half" | "year"
 
@@ -26,6 +27,8 @@ export type BookPeriodAnalysis = {
   range: BookPeriodRange
   registered: Book[]
   completed: Book[]
+  /** 회독 포함 완독 횟수 */
+  completedEvents: CompletionEvent[]
   /** 기간 중 읽고 있었던 책 (시작했고, 완독일이 없거나 기간 시작 이후) */
   reading: Book[]
   /** 기간 중 읽기 시작한 책 */
@@ -70,8 +73,8 @@ export const BOOK_STAT_MODAL_CONFIG: Record<
     periodMetric: "registered",
   },
   completed: {
-    title: "완독한 책",
-    allowedPeriodTypes: ["week", "month", "quarter", "half", "year"],
+    title: "완독 횟수",
+    allowedPeriodTypes: ["week", "month", "year"],
     defaultPeriodType: "month",
     periodMetric: "completed",
   },
@@ -99,7 +102,7 @@ export const BOOK_PERIOD_METRIC_LABELS: Record<
   },
   completed: {
     title: "완독",
-    description: "이 기간에 완독 처리한 책",
+    description: "이 기간에 완독·재독한 횟수 (회독 포함)",
   },
   reading: {
     title: "읽는 중",

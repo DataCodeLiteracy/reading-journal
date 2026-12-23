@@ -3,7 +3,9 @@
 import { useMemo, useState } from "react"
 import type { Book } from "@/types/book"
 import type { ReadingSession } from "@/types/user"
+import type { Reread } from "@/types/reread"
 import type { BookPeriodMetricKey, BookPeriodType, BookStatModalMetricKey } from "@/types/bookPeriodStatistics"
+import { buildCompletionEvents } from "@/utils/completionEvents"
 import BookCompletionWeeklyBreakdown from "@/components/statistics/BookCompletionWeeklyBreakdown"
 import BookMetricPeriodInsight from "@/components/statistics/BookMetricPeriodInsight"
 import BookMetricTrendChart from "@/components/statistics/BookMetricTrendChart"
@@ -32,6 +34,7 @@ import {
 export type BookMetricPeriodExplorerProps = {
   books: Book[]
   readingSessions?: ReadingSession[]
+  rereads?: Reread[]
   /** 지정 시 해당 지표만 표시 (모달용) */
   fixedMetric?: BookPeriodMetricKey
   defaultPeriodType?: BookPeriodType
@@ -55,6 +58,7 @@ const ALL_PERIOD_TYPES: BookPeriodType[] = [
 export default function BookMetricPeriodExplorer({
   books,
   readingSessions = [],
+  rereads = [],
   fixedMetric,
   defaultPeriodType = "month",
   allowedPeriodTypes = ALL_PERIOD_TYPES,
@@ -69,15 +73,17 @@ export default function BookMetricPeriodExplorer({
 
   const metric = fixedMetric ?? activeMetric
 
-  const statsContext = useMemo<BookPeriodStatisticsContext>(
-    () => ({
+  const statsContext = useMemo<BookPeriodStatisticsContext>(() => {
+    const completionEvents = buildCompletionEvents(books, rereads)
+    return {
       sessionsByBookId:
         readingSessions.length > 0
           ? buildSessionsByBookId(readingSessions)
           : undefined,
-    }),
-    [readingSessions],
-  )
+      rereads,
+      completionEvents,
+    }
+  }, [books, readingSessions, rereads])
 
   const range = useMemo(
     () => getBookPeriodRange(periodType, anchor),
@@ -129,16 +135,17 @@ export default function BookMetricPeriodExplorer({
     if (!weeklyBreakdown) return null
     return getCompletionClusterInsight(
       weeklyBreakdown,
-      analysis.completed.length,
+      analysis.completedEvents.length,
     )
-  }, [weeklyBreakdown, analysis.completed.length])
+  }, [weeklyBreakdown, analysis.completedEvents.length])
 
   const today = formatYmd(new Date())
   const canNext = range.end < today
   const isCurrentPeriod = isRangeIncludingToday(range)
   const readingNowCount = books.filter((b) => b.status === "reading").length
   const listBooks = booksForPeriodMetric(analysis, metric)
-  const periodCount = listBooks.length
+  const periodCount =
+    metric === "completed" ? analysis.completedEvents.length : listBooks.length
 
   return (
     <div className="space-y-4">
@@ -170,9 +177,14 @@ export default function BookMetricPeriodExplorer({
           <p className="mt-1 text-3xl font-bold tabular-nums text-theme-primary">
             {periodCount}
             <span className="ml-1 text-base font-normal text-theme-secondary">
-              권
+              {metric === "completed" ? "회" : "권"}
             </span>
           </p>
+          {metric === "completed" ? (
+            <p className="mt-1 text-xs text-theme-secondary">
+              책 {listBooks.length}권 · 재독 포함
+            </p>
+          ) : null}
           <div className="mt-2">
             <BookMetricPeriodInsight
               metric={metric}
@@ -209,6 +221,7 @@ export default function BookMetricPeriodExplorer({
         books={listBooks}
         metric={metric}
         readingSessions={readingSessions}
+        completionEvents={analysis.completedEvents}
       />
     </div>
   )

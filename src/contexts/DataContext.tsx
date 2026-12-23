@@ -14,6 +14,8 @@ import { ReadingSession } from "@/types/user"
 import { BookService } from "@/services/bookService"
 import { UserStatisticsService } from "@/services/userStatisticsService"
 import { ReadingSessionService } from "@/services/readingSessionService"
+import { RereadService } from "@/services/rereadService"
+import type { Reread } from "@/types/reread"
 import {
   TimePatternService,
   TimePatternAnalysis,
@@ -25,6 +27,7 @@ import { syncUserLibraryCaches, invalidateUserLibraryQueries } from "@/lib/userL
 export type UserDashboardData = {
   books: Book[]
   sessions: ReadingSession[]
+  rereads: Reread[]
   statistics: UserStatistics | null
   timePatterns: TimePatternAnalysis | null
 }
@@ -45,6 +48,8 @@ interface DataContextType {
   addReadingSession: (session: ReadingSession) => Promise<void>
   removeReadingSession: (sessionId: string) => Promise<void>
 
+  allRereads: Reread[]
+
   timePatterns: TimePatternAnalysis | null
   updateTimePatterns: () => void
 
@@ -64,9 +69,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const dashboardQuery = useQuery({
     queryKey: queryKeys.user.dashboard(userUid),
     queryFn: async (): Promise<UserDashboardData> => {
-      const [booksData, sessionsData] = await Promise.all([
+      const [booksData, sessionsData, rereadsData] = await Promise.all([
         BookService.getUserBooks(userUid!),
         ReadingSessionService.getUserReadingSessions(userUid!),
+        RereadService.getUserRereads(userUid!).catch((error) => {
+          console.error("Error loading rereads:", error)
+          return [] as Reread[]
+        }),
       ])
       const statisticsData =
         await UserStatisticsService.getUserStatisticsWithSessions(
@@ -80,6 +89,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       return {
         books: booksData,
         sessions: sessionsData,
+        rereads: rereadsData,
         statistics: statisticsData,
         timePatterns: patterns,
       }
@@ -366,6 +376,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setAllReadingSessions,
     addReadingSession,
     removeReadingSession,
+    allRereads: data?.rereads ?? [],
     timePatterns: data?.timePatterns ?? null,
     updateTimePatterns,
     isLoading: dashboardQuery.isFetching,

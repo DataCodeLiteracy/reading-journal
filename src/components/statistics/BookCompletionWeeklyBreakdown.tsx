@@ -25,7 +25,7 @@ export default function BookCompletionWeeklyBreakdown({
         {monthLabel} 주별 완독
       </h3>
       <p className="mt-0.5 text-xs text-theme-secondary">
-        완독일 기준 · 주간으로 나눈 권수
+        완독일 기준 · 주간으로 나눈 횟수
       </p>
 
       {insight && (

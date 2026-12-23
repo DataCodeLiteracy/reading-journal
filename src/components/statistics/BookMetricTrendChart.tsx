@@ -53,8 +53,8 @@ export default function BookMetricTrendChart({ rows, metric }: Props) {
                 <div
                   className={`w-4 rounded-t sm:w-5 ${barColor}`}
                   style={{ height: `${h}%` }}
-                  title={`${row.count}권`}
-                  aria-label={`${row.label} ${row.count}권`}
+                  title={`${row.count}${metric === "completed" ? "회" : "권"}`}
+                  aria-label={`${row.label} ${row.count}${metric === "completed" ? "회" : "권"}`}
                 />
               </div>
               <span className="max-w-full truncate text-[10px] text-theme-tertiary">

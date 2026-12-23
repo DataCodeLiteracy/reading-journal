@@ -116,6 +116,7 @@ export default function BookDetailPageClient({
     addReadingSession,
     removeReadingSession,
     updateStatistics,
+    refreshAllData,
   } = useData()
 
   const [book, setBook] = useState<Book | null>(null)
@@ -952,6 +953,7 @@ export default function BookDetailPageClient({
         console.error("[완독하기] DataContext 업데이트 중 에러 (무시 가능):", contextError)
         // DataContext 업데이트 실패는 치명적이지 않으므로 무시
       }
+      void refreshAllData()
 
       setIsCompleteModalOpen(false)
 

@@ -23,7 +23,7 @@ function countFor(analysis: BookPeriodAnalysis, key: BookPeriodMetricKey): numbe
     case "registered":
       return analysis.registered.length
     case "completed":
-      return analysis.completed.length
+      return analysis.completedEvents.length
     case "reading":
       return analysis.reading.length
     case "started":
@@ -74,6 +74,9 @@ export default function BookPeriodSummaryCards({
             </p>
             <p className="mt-1 text-2xl font-bold tabular-nums text-theme-primary">
               {count}
+              <span className="ml-0.5 text-xs font-medium text-theme-secondary">
+                {key === "completed" ? "회" : "권"}
+              </span>
             </p>
           </button>
         )
@@ -88,7 +91,7 @@ export function BookPeriodExtraStats({
   analysis: BookPeriodAnalysis
 }) {
   if (
-    analysis.completed.length === 0 &&
+    analysis.completedEvents.length === 0 &&
     analysis.kdcMajorCounts.length === 0
   ) {
     return null
@@ -122,7 +125,7 @@ export function BookPeriodExtraStats({
               >
                 <span className="truncate text-theme-primary">{row.label}</span>
                 <span className="ml-2 shrink-0 tabular-nums font-medium text-theme-secondary">
-                  {row.count}권
+                  {row.count}회
                 </span>
               </li>
             ))}

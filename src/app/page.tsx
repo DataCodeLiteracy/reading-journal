@@ -37,10 +37,43 @@ import WeeklyReadingTimeCard from "@/components/WeeklyReadingTimeCard"
 import DailyReadAloudCard from "@/components/DailyReadAloudCard"
 import WeeklyRecapModal, { DaySummary } from "@/components/WeeklyRecapModal"
 import BookStatusPeriodModal from "@/components/statistics/BookStatusPeriodModal"
+import { buildCompletionEvents } from "@/utils/completionEvents"
+import {
+  buildSessionsByBookId,
+  getBookRegisteredDate,
+  getEffectiveReadingStartDate,
+} from "@/utils/bookPeriodStatistics"
 import type { BookStatModalMetricKey } from "@/types/bookPeriodStatistics"
 import { HomePageSkeleton } from "@/components/skeletons"
 
 const WEEKLY_RECAP_STORAGE_KEY = "weeklyRecapShown_"
+
+function currentYearMonth(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
+}
+
+function isCurrentMonthYmd(ymd: string | null): boolean {
+  return Boolean(ymd?.startsWith(currentYearMonth()))
+}
+
+function HomeStatText({
+  label,
+  value,
+  hint,
+}: {
+  label: string
+  value: string
+  hint: string
+}) {
+  return (
+    <div className="ml-2 min-w-0">
+      <p className="text-xs font-medium text-theme-secondary">{label}</p>
+      <p className="text-lg font-bold tabular-nums text-theme-primary">{value}</p>
+      <p className="truncate text-[11px] text-theme-secondary">{hint}</p>
+    </div>
+  )
+}
 
 export default function Home() {
   const router = useRouter()
@@ -49,24 +82,45 @@ export default function Home() {
   const {
     allBooks,
     allReadingSessions,
+    allRereads,
     userStatistics,
     userDataInitialized,
   } = useData()
 
-  const getTotalBooks = () => allBooks.length
-  const getReadingBooks = () =>
-    allBooks.filter((book) => book.status === "reading").length
-  const getCompletedBooks = () =>
-    allBooks.filter((book) => book.status === "completed").length
-  const getWantToReadBooks = () =>
-    allBooks.filter((book) => book.status === "want-to-read").length
-  const getOnHoldBooks = () =>
-    allBooks.filter((book) => book.status === "on-hold").length
-  const getAverageRating = () => {
-    if (allBooks.length === 0) return 0
-    const totalRating = allBooks.reduce((acc, book) => acc + book.rating, 0)
-    return totalRating / allBooks.length
-  }
+  const completionEvents = useMemo(
+    () => buildCompletionEvents(allBooks, allRereads),
+    [allBooks, allRereads],
+  )
+  const sessionsByBookId = useMemo(
+    () => buildSessionsByBookId(allReadingSessions),
+    [allReadingSessions],
+  )
+  const totalBooks = allBooks.length
+  const readingBooks = allBooks.filter((book) => book.status === "reading")
+  const wantToReadBooks = allBooks.filter(
+    (book) => book.status === "want-to-read",
+  )
+  const onHoldBooks = allBooks.filter((book) => book.status === "on-hold")
+  const completedTimes = completionEvents.length
+  const completedUniqueBooks = new Set(
+    completionEvents.map((event) => event.book.id),
+  ).size
+  const registeredThisMonth = allBooks.filter((book) =>
+    isCurrentMonthYmd(getBookRegisteredDate(book)),
+  ).length
+  const readingStartedThisMonth = allBooks.filter((book) =>
+    isCurrentMonthYmd(
+      getEffectiveReadingStartDate(book, sessionsByBookId.get(book.id)),
+    ),
+  ).length
+  const wantToReadThisMonth = wantToReadBooks.filter((book) =>
+    isCurrentMonthYmd(getBookRegisteredDate(book)),
+  ).length
+  const ratedBooks = allBooks.filter((book) => book.rating > 0).length
+  const averageRating =
+    totalBooks === 0
+      ? 0
+      : allBooks.reduce((acc, book) => acc + book.rating, 0) / totalBooks
 
   const [showRecapModal, setShowRecapModal] = useState(false)
   const [bookStatModal, setBookStatModal] = useState<BookStatModalMetricKey | null>(
@@ -213,7 +267,7 @@ export default function Home() {
     homeBooksTab === "reading"
       ? "읽는 중인 책이 없습니다"
       : "등록한 책이 없습니다"
-  const readingBooksCount = getReadingBooks()
+  const readingBooksCount = readingBooks.length
 
   if (loading) {
     return <HomePageSkeleton />
@@ -355,15 +409,12 @@ export default function Home() {
             className='bg-theme-secondary rounded-lg p-3 shadow-sm border-card text-left transition-colors hover:bg-theme-tertiary/30 active:scale-[0.98]'
           >
             <div className='flex items-center'>
-              <BookOpen className='h-5 w-5 accent-theme-primary' />
-              <div className='ml-2'>
-                <p className='text-xs font-medium text-theme-secondary'>
-                  총 등록된 책
-                </p>
-                <p className='text-lg font-bold text-theme-primary'>
-                  {getTotalBooks()}
-                </p>
-              </div>
+              <BookOpen className='h-5 w-5 shrink-0 accent-theme-primary' />
+              <HomeStatText
+                label='총 등록된 책'
+                value={`${totalBooks}권`}
+                hint={`이번 달 ${registeredThisMonth}권`}
+              />
             </div>
           </button>
 
@@ -373,15 +424,12 @@ export default function Home() {
             className='bg-theme-secondary rounded-lg p-3 shadow-sm border-card text-left transition-colors hover:bg-theme-tertiary/30 active:scale-[0.98]'
           >
             <div className='flex items-center'>
-              <Bookmark className='h-5 w-5 text-green-500' />
-              <div className='ml-2'>
-                <p className='text-xs font-medium text-theme-secondary'>
-                  읽는 중
-                </p>
-                <p className='text-lg font-bold text-theme-primary'>
-                  {getReadingBooks()}
-                </p>
-              </div>
+              <Bookmark className='h-5 w-5 shrink-0 text-green-500' />
+              <HomeStatText
+                label='읽는 중'
+                value={`${readingBooks.length}권`}
+                hint={`이번 달 시작 ${readingStartedThisMonth}권`}
+              />
             </div>
           </button>
 
@@ -391,15 +439,12 @@ export default function Home() {
             className='bg-theme-secondary rounded-lg p-3 shadow-sm border-card text-left transition-colors hover:bg-theme-tertiary/30 active:scale-[0.98]'
           >
             <div className='flex items-center'>
-              <CheckCircle className='h-5 w-5 text-green-600' />
-              <div className='ml-2'>
-                <p className='text-xs font-medium text-theme-secondary'>
-                  완독한 책
-                </p>
-                <p className='text-lg font-bold text-theme-primary'>
-                  {getCompletedBooks()}
-                </p>
-              </div>
+              <CheckCircle className='h-5 w-5 shrink-0 text-green-600' />
+              <HomeStatText
+                label='완독 횟수'
+                value={`${completedTimes}회`}
+                hint={`책 ${completedUniqueBooks}권`}
+              />
             </div>
           </button>
 
@@ -409,43 +454,34 @@ export default function Home() {
             className='bg-theme-secondary rounded-lg p-3 shadow-sm border-card text-left transition-colors hover:bg-theme-tertiary/30 active:scale-[0.98]'
           >
             <div className='flex items-center'>
-              <Calendar className='h-5 w-5 text-purple-500' />
-              <div className='ml-2'>
-                <p className='text-xs font-medium text-theme-secondary'>
-                  읽고 싶은 책
-                </p>
-                <p className='text-lg font-bold text-theme-primary'>
-                  {getWantToReadBooks()}
-                </p>
-              </div>
+              <Calendar className='h-5 w-5 shrink-0 text-purple-500' />
+              <HomeStatText
+                label='읽고 싶은 책'
+                value={`${wantToReadBooks.length}권`}
+                hint={`이번 달 ${wantToReadThisMonth}권`}
+              />
             </div>
           </button>
 
           <div className='bg-theme-secondary rounded-lg p-3 shadow-sm border-card'>
             <div className='flex items-center'>
-              <Clock className='h-5 w-5 text-orange-500' />
-              <div className='ml-2'>
-                <p className='text-xs font-medium text-theme-secondary'>
-                  보류 중
-                </p>
-                <p className='text-lg font-bold text-theme-primary'>
-                  {getOnHoldBooks()}
-                </p>
-              </div>
+              <Clock className='h-5 w-5 shrink-0 text-orange-500' />
+              <HomeStatText
+                label='보류 중'
+                value={`${onHoldBooks.length}권`}
+                hint={`전체 ${totalBooks}권 중`}
+              />
             </div>
           </div>
 
           <div className='bg-theme-secondary rounded-lg p-3 shadow-sm border-card'>
             <div className='flex items-center'>
-              <Star className='h-5 w-5 text-yellow-500' />
-              <div className='ml-2'>
-                <p className='text-xs font-medium text-theme-secondary'>
-                  평균 평점
-                </p>
-                <p className='text-lg font-bold text-theme-primary'>
-                  {getAverageRating().toFixed(1)}
-                </p>
-              </div>
+              <Star className='h-5 w-5 shrink-0 text-yellow-500' />
+              <HomeStatText
+                label='평균 평점'
+                value={averageRating.toFixed(1)}
+                hint={`평점 ${ratedBooks}권`}
+              />
             </div>
           </div>
         </div>
@@ -588,6 +624,7 @@ export default function Home() {
           metric={bookStatModal}
           books={allBooks}
           readingSessions={allReadingSessions}
+          rereads={allRereads}
         />
       )}
     </div>

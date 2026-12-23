@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import {
   Settings,
@@ -33,11 +33,13 @@ import { formatReadingTimeFromSeconds } from "@/utils/timeUtils"
 import { UserStatisticsService } from "@/services/userStatisticsService"
 import { MyPageHomeSkeleton } from "@/components/skeletons"
 import { canLinkChildren } from "@/utils/koreanAge"
+import { buildCompletionEvents } from "@/utils/completionEvents"
 
 export default function MyPage() {
   const router = useRouter()
   const { user, userData, loading, isLoggedIn, userUid, signOut } = useAuth()
-  const { allBooks, userStatistics, isLoading, refreshAllData } = useData()
+  const { allBooks, allRereads, userStatistics, isLoading, refreshAllData } =
+    useData()
   const { settings, updateSettings } = useSettings()
   const showChildrenLink = canLinkChildren(userData?.birthYear)
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false)
@@ -53,8 +55,11 @@ export default function MyPage() {
   const getTotalBooks = () => allBooks.length
   const getReadingBooks = () =>
     allBooks.filter((book) => book.status === "reading").length
-  const getCompletedBooks = () =>
-    allBooks.filter((book) => book.status === "completed").length
+  const completionEvents = useMemo(
+    () => buildCompletionEvents(allBooks, allRereads ?? []),
+    [allBooks, allRereads],
+  )
+  const getCompletedTimes = () => completionEvents.length
   const getWantToReadBooks = () =>
     allBooks.filter((book) => book.status === "want-to-read").length
   const getAverageRating = () => {
@@ -262,9 +267,9 @@ export default function MyPage() {
                 <div className='flex items-center justify-center mb-2'>
                   <Calendar className='h-5 w-5 text-green-500' />
                 </div>
-                <p className='text-xs text-theme-secondary mb-1'>완독한 책</p>
+                <p className='text-xs text-theme-secondary mb-1'>완독 횟수</p>
                 <p className='text-sm font-bold text-theme-primary'>
-                  {getCompletedBooks()}권
+                  {getCompletedTimes()}회
                 </p>
               </div>
 

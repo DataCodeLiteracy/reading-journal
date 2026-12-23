@@ -1,14 +1,22 @@
 import type { Book } from "@/types/book"
 import type { ReadingSession } from "@/types/user"
+import type { Reread } from "@/types/reread"
 import type {
   BookPeriodAnalysis,
   BookPeriodMetricKey,
   BookPeriodRange,
   BookPeriodType,
 } from "@/types/bookPeriodStatistics"
+import {
+  buildCompletionEvents,
+  completionEventsInRange,
+  type CompletionEvent,
+} from "@/utils/completionEvents"
 
 export type BookPeriodStatisticsContext = {
   sessionsByBookId?: Map<string, ReadingSession[]>
+  rereads?: Reread[]
+  completionEvents?: CompletionEvent[]
 }
 
 export function buildSessionsByBookId(
@@ -253,7 +261,7 @@ export function buildBookPeriodTrend(
     rows.unshift({
       label: shortenTrendLabel(range),
       registered: analysis.registered.length,
-      completed: analysis.completed.length,
+      completed: analysis.completedEvents.length,
       reading: analysis.reading.length,
     })
     cursor = shiftBookPeriodAnchor(type, cursor, -1)
@@ -307,6 +315,9 @@ export function analyzeBooksInPeriod(
 ): BookPeriodAnalysis {
   const { start, end } = range
   const sessionsByBookId = context?.sessionsByBookId
+  const completionEvents =
+    context?.completionEvents ??
+    buildCompletionEvents(books, context?.rereads ?? [])
 
   const registered: Book[] = []
   const completed: Book[] = []
@@ -324,13 +335,6 @@ export function analyzeBooksInPeriod(
       registered.push(book)
       if (book.status === "want-to-read") wantToRead.push(book)
       if (book.status === "on-hold") onHold.push(book)
-    }
-
-    if (
-      book.status === "completed" &&
-      isYmdInRange(book.completedDate, start, end)
-    ) {
-      completed.push(book)
     }
 
     const effectiveStart = getEffectiveReadingStartDate(book, bookSessions)
@@ -353,14 +357,23 @@ export function analyzeBooksInPeriod(
     }
   }
 
+  const completedEvents = completionEventsInRange(completionEvents, start, end)
+  const completedById = new Map<string, Book>()
+  for (const event of completedEvents) {
+    if (!completedById.has(event.book.id)) {
+      completedById.set(event.book.id, event.book)
+    }
+  }
+  completed.push(...completedById.values())
+
   const ratingSum = completed.reduce((acc, b) => acc + (b.rating || 0), 0)
   const rated = completed.filter((b) => b.rating > 0)
   const averageCompletedRating =
     rated.length > 0 ? Math.round((ratingSum / rated.length) * 10) / 10 : null
 
   const kdcMap = new Map<string, number>()
-  for (const book of completed) {
-    const label = book.kdcMajorLabel?.trim() || "미분류"
+  for (const event of completedEvents) {
+    const label = event.book.kdcMajorLabel?.trim() || "미분류"
     kdcMap.set(label, (kdcMap.get(label) ?? 0) + 1)
   }
   const kdcMajorCounts = [...kdcMap.entries()]
@@ -369,9 +382,13 @@ export function analyzeBooksInPeriod(
 
   const byTitle = (a: Book, b: Book) => a.title.localeCompare(b.title, "ko")
   registered.sort(byTitle)
-  completed.sort((a, b) =>
-    (b.completedDate ?? "").localeCompare(a.completedDate ?? ""),
-  )
+  completed.sort((a, b) => {
+    const aDate =
+      completedEvents.find((e) => e.book.id === a.id)?.completedDate ?? ""
+    const bDate =
+      completedEvents.find((e) => e.book.id === b.id)?.completedDate ?? ""
+    return bDate.localeCompare(aDate)
+  })
   reading.sort(byTitle)
   started.sort(byTitle)
   readingStarted.sort((a, b) => {
@@ -388,6 +405,7 @@ export function analyzeBooksInPeriod(
     range,
     registered,
     completed,
+    completedEvents,
     reading,
     started,
     readingStarted,
@@ -399,22 +417,34 @@ export function analyzeBooksInPeriod(
 }
 
 /** 허브 미리보기: 이번 달·현재 읽는 중 등 */
-export function getBookStatisticsSnapshot(books: Book[]) {
+export function getBookStatisticsSnapshot(
+  books: Book[],
+  context?: BookPeriodStatisticsContext,
+) {
   const now = new Date()
   const thisMonth = getBookPeriodRange("month", now)
-  const monthAnalysis = analyzeBooksInPeriod(books, thisMonth)
+  const thisWeek = getBookPeriodRange("week", now)
+  const thisYear = getBookPeriodRange("year", now)
+  const monthAnalysis = analyzeBooksInPeriod(books, thisMonth, context)
+  const weekAnalysis = analyzeBooksInPeriod(books, thisWeek, context)
+  const yearAnalysis = analyzeBooksInPeriod(books, thisYear, context)
+  const allEvents =
+    context?.completionEvents ??
+    buildCompletionEvents(books, context?.rereads ?? [])
   const readingNow = books.filter((b) => b.status === "reading")
-  const completedAll = books.filter((b) => b.status === "completed")
   const wantToRead = books.filter((b) => b.status === "want-to-read")
 
   return {
     thisMonth,
     monthAnalysis,
     readingNowCount: readingNow.length,
-    completedAllCount: completedAll.length,
+    completedAllCount: allEvents.length,
+    uniqueCompletedBookCount: new Set(allEvents.map((e) => e.book.id)).size,
     wantToReadCount: wantToRead.length,
     registeredThisMonth: monthAnalysis.registered.length,
-    completedThisMonth: monthAnalysis.completed.length,
+    completedThisMonth: monthAnalysis.completedEvents.length,
+    completedThisWeek: weekAnalysis.completedEvents.length,
+    completedThisYear: yearAnalysis.completedEvents.length,
   }
 }
 
@@ -476,9 +506,13 @@ export function buildWeeklyBreakdownInRange(
 
     const analysis = analyzeBooksInPeriod(books, weekRange, context)
     const weekBooks = booksForPeriodMetric(analysis, metric)
+    const count =
+      metric === "completed"
+        ? analysis.completedEvents.length
+        : weekBooks.length
     rows.push({
       range: weekRange,
-      count: weekBooks.length,
+      count,
       books: weekBooks,
     })
 
@@ -519,10 +553,10 @@ export function getCompletionClusterInsight(
     peakWeekLabel: peak.range.label,
     peakCount: peak.count,
     peakSharePercent: share,
-    message:
+      message:
       share >= 50
-        ? `이 기간 완독의 ${share}%(${peak.count}권)가 ${peak.range.label}에 몰려 있습니다. 완독일 기준이라 실제 읽기 속도와는 다를 수 있어요.`
-        : `완독이 ${peak.range.label}에 ${peak.count}권으로 상대적으로 몰려 있습니다.`,
+        ? `이 기간 완독의 ${share}%(${peak.count}회)가 ${peak.range.label}에 몰려 있습니다. 완독일 기준이라 실제 읽기 속도와는 다를 수 있어요.`
+        : `완독이 ${peak.range.label}에 ${peak.count}회로 상대적으로 몰려 있습니다.`,
   }
 }
 
@@ -542,7 +576,10 @@ export function buildSingleMetricTrend(
     const analysis = analyzeBooksInPeriod(books, range, context)
     rows.unshift({
       label: shortenTrendLabel(range),
-      count: booksForPeriodMetric(analysis, metric).length,
+      count:
+        metric === "completed"
+          ? analysis.completedEvents.length
+          : booksForPeriodMetric(analysis, metric).length,
     })
     cursor = shiftBookPeriodAnchor(type, cursor, -1)
   }

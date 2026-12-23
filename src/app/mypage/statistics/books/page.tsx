@@ -11,7 +11,7 @@ import { StatisticsSubPageSkeleton } from "@/components/skeletons"
 export default function BookStatisticsPage() {
   const router = useRouter()
   const { loading, isLoggedIn } = useAuth()
-  const { allBooks, allReadingSessions, isLoading } = useData()
+  const { allBooks, allReadingSessions, allRereads, isLoading } = useData()
 
   useEffect(() => {
     if (!loading && !isLoggedIn) {
@@ -30,7 +30,7 @@ export default function BookStatisticsPage() {
   return (
     <StatisticsPageShell
       title="책 통계"
-      description="기간별로 등록·완독·읽는 중인 책을 살펴보세요."
+      description="주·월·연별로 등록과 완독 횟수(재독 포함)를 살펴보세요."
     >
       {isLoading ? (
         <p className="text-sm text-theme-secondary">책 목록 불러오는 중…</p>
@@ -47,6 +47,7 @@ export default function BookStatisticsPage() {
         <BookPeriodStatisticsPanel
           books={allBooks}
           readingSessions={allReadingSessions}
+          rereads={allRereads}
         />
       )}
     </StatisticsPageShell>
