@@ -76,5 +76,11 @@ export const GENERATED_AMBIENT_TRACKS: GeneratedAmbientTrack[] = [
     label: "Gymnopedie No. 1 (With Rain Sounds)",
     src: "/audio/11.Gymnopedie%20No.%201%20(With%20Rain%20Sounds).mp3",
     order: 11,
+  },
+  {
+    id: "ambient-12",
+    label: "Downstream",
+    src: "/audio/12.Downstream.mp3",
+    order: 12,
   }
 ]
